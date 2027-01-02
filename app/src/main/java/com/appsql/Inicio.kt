@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,7 +55,7 @@ fun Avatar(version: Int, tam: Int, accion: () -> Unit) {
 }
 
 @Composable
-fun Encabezado(racha: Int, aprobados: Int, calendario: () -> Unit, perfil: () -> Unit, ajustes: () -> Unit) {
+fun Encabezado(pantalla: Int, total: Float, racha: Int, aprobados: Int, calendario: () -> Unit, perfil: () -> Unit, ajustes: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val claro = esClaro()
     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -84,19 +85,73 @@ fun Encabezado(racha: Int, aprobados: Int, calendario: () -> Unit, perfil: () ->
             }
         }
     }
-    val parte = aprobados / nombresNivel.size.toFloat()
-    Surface(Modifier.fillMaxWidth(), color = if (claro) Color(0xFFE9EDF7) else Color(0xFF1F2838), shadowElevation = 5.dp) {
+    val parte = if (pantalla == MAPA) total else aprobados / nombresNivel.size.toFloat()
+    Surface(Modifier.fillMaxWidth(), color = tarjeta(), shadowElevation = 5.dp) {
         Row(Modifier.height(76.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(painterResource(R.drawable.base), null, Modifier.size(36.dp))
-                Text("SQL", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            if (pantalla == LENGUAJES) Text("CURSOS", fontSize = 36.sp, fontWeight = FontWeight.Bold)
+            else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(painterResource(R.drawable.base), null, Modifier.size(36.dp))
+                    Text("SQL", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f).padding(start = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (pantalla == MAPA) "APRENDIZAJE" else "ETAPA ${etapaActual.intValue + 1}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Avance(parte)
+                }
             }
-            Column(Modifier.weight(1f).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("ETAPA ${etapaActual.intValue + 1}", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                LinearProgressIndicator(progress = { parte }, modifier = Modifier.fillMaxWidth().height(11.dp),
-                    color = Tinta, gapSize = 0.dp, drawStopIndicator = {}, trackColor = if (claro) Color.White else Color(0xFF1A1A1A))
+        }
+    }
+}
+
+@Composable
+fun tarjeta() = if (esClaro()) Color(0xFFE9EDF7) else Color(0xFF1F2838)
+
+@Composable
+fun Avance(parte: Float) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        BoxWithConstraints(Modifier.weight(1f).height(11.dp).background(if (esClaro()) Color.White else Color(0xFF1A1A1A), CircleShape)) {
+            val ancho by animateDpAsState(maxOf(15.dp, maxWidth * parte.coerceIn(0f, 1f)), tween(800), label = "avance")
+            Box(Modifier.width(ancho).fillMaxHeight().background(Tinta, CircleShape))
+        }
+        Text("${(parte * 100).toInt()}%", Modifier.width(48.dp), textAlign = TextAlign.End, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun Tarjeta(activa: Boolean, accion: () -> Unit, modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) {
+    val forma = RoundedCornerShape(17.dp)
+    Column(modifier.fillMaxWidth().shadow(5.dp, forma).clip(forma).background(tarjeta())
+        .clickable(enabled = activa, onClick = accion).heightIn(min = 108.dp).padding(start = 21.dp, end = 30.dp, top = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp), content = contenido)
+}
+
+@Composable
+fun Cursos(parte: Float, abrir: () -> Unit) {
+    listOf("SQL", "PYTHON", "JAVASCRIPT").forEachIndexed { i, nombre ->
+        Tarjeta(i == 0, abrir, Modifier.aparecer(i)) {
+            Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                val propio = LocalContext.current.let { it.resources.getIdentifier(if (i == 1) "python" else "javascript", "drawable", it.packageName) }
+                if (i == 0) Image(painterResource(R.drawable.base), null, Modifier.size(52.dp))
+                else if (propio != 0) Image(painterResource(propio), null, Modifier.size(52.dp))
+                else Box(Modifier.size(52.dp).background(Tinta, RoundedCornerShape(16.dp)), Alignment.Center) {
+                    Text(if (i == 1) "Py" else "JS", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(nombre, Modifier.padding(start = 20.dp), fontSize = 34.sp, maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold)
             }
-            Text("${(parte * 100).toInt()}%", fontWeight = FontWeight.Bold)
+            Box(Modifier.padding(start = 10.dp)) { Avance(if (i == 0) parte else 0f) }
+        }
+    }
+}
+
+@Composable
+fun Etapas(p: SharedPreferences, abrir: (Int) -> Unit) {
+    guia.forEachIndexed { i, e ->
+        val libre = i == 0 || p.getInt("e${i - 1}", 0) > guia[i - 1].niveles.size
+        val gris = if (libre) MaterialTheme.colorScheme.onBackground else Color.Gray
+        Tarjeta(libre, { abrir(i) }, Modifier.aparecer(i)) {
+            Text("ETAPA ${i + 1}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = gris)
+            Text(e.titulo, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = gris)
+            Box(Modifier.padding(start = 10.dp)) { Avance(p.getInt("e$i", 0) / (e.niveles.size + 1f)) }
         }
     }
 }

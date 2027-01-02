@@ -74,8 +74,12 @@ class MainActivity : ComponentActivity() {
         val barra = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(barra, barra)
         @Suppress("DEPRECATION")
-        val hercios = windowManager.defaultDisplay.supportedModes.maxOf { it.refreshRate }
-        window.attributes = window.attributes.apply { preferredRefreshRate = hercios }
+        val pantallaFisica = windowManager.defaultDisplay
+        val actualModo = pantallaFisica.mode
+        val rapido = pantallaFisica.supportedModes
+            .filter { it.physicalWidth == actualModo.physicalWidth && it.physicalHeight == actualModo.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: actualModo
+        window.attributes = window.attributes.apply { preferredDisplayModeId = rapido.modeId }
         val prefs = getSharedPreferences("progreso", MODE_PRIVATE)
         cargar(this)
         etapaActual.intValue = prefs.getInt("etapa", 0)
@@ -99,22 +103,25 @@ class MainActivity : ComponentActivity() {
                     var aprobados by remember { mutableIntStateOf(prefs.getInt("e${etapaActual.intValue}", 0)) }
                     BackHandler(pantalla != RUTA) { pantalla = RUTA }
                     Column(Modifier.safeDrawingPadding()) {
-                    if (pantalla == RUTA) Encabezado(rachaActual(prefs), aprobados, { pantalla = CALENDARIO },
-                        { pantalla = PERFIL }, { pantalla = AJUSTES })
+                    val total = guia.indices.sumOf { prefs.getInt("e$it", 0) } / guia.sumOf { it.niveles.size + 1 }.toFloat()
+                    if (pantalla == RUTA || pantalla == MAPA || pantalla == LENGUAJES)
+                        Encabezado(pantalla, total, rachaActual(prefs), aprobados, { pantalla = CALENDARIO },
+                            { pantalla = PERFIL }, { pantalla = AJUSTES })
                     AnimatedContent(pantalla, modifier = Modifier.weight(1f), transitionSpec = {
                         val d = if (targetState > initialState) 1 else -1
                         (slideInHorizontally(tween(350)) { it * d } + fadeIn()) togetherWith
                             (slideOutHorizontally(tween(350)) { -it * d } + fadeOut())
                     }, label = "pantalla") { p ->
                         Column(
-                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(if (p >= 0) 0.dp else 20.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            Modifier.fillMaxSize().then(if (p < 0) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(if (p >= 0) 0.dp else if (p == MAPA || p == LENGUAJES) 16.dp else 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (p >= 0) 0.dp else if (p == MAPA || p == LENGUAJES) 18.dp else 14.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             when (p) {
                                 AJUSTES -> Ajustes(prefs, claro) { claro = it; prefs.edit().putBoolean("claro", it).apply() }
-                                LENGUAJES -> Lenguajes(guia.indices.sumOf { prefs.getInt("e$it", 0) }, rachaActual(prefs), { pantalla = AJUSTES }) { pantalla = MAPA }
-                                MAPA -> Mapa(prefs) {
+                                LENGUAJES -> Cursos(guia.indices.sumOf { prefs.getInt("e$it", 0) } /
+                                    guia.sumOf { it.niveles.size + 1 }.toFloat()) { pantalla = RUTA }
+                                MAPA -> Etapas(prefs) {
                                     etapaActual.intValue = it
                                     aprobados = prefs.getInt("e$it", 0)
                                     prefs.edit().putInt("etapa", it).apply()
@@ -177,50 +184,6 @@ fun Boton(texto: String, activo: Boolean = true, accion: () -> Unit) {
     }
 }
 
-@Composable
-fun Lenguajes(aprobados: Int, racha: Int, ajustes: () -> Unit, abrir: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(buildAnnotatedString {
-            val azul = SpanStyle(color = Color(0xFF3050A6))
-            withStyle(azul) { append("</> ") }
-            append("Cod")
-            withStyle(azul) { append("IA") }
-        }, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier.background(if (esClaro()) Color(0xFFE7EEFF) else Color(0xFF1A2440), RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Image(painterResource(R.drawable.fuego), "Racha en días", Modifier.size(24.dp))
-            Text("$racha", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
-        IconButton(ajustes) { Icon(Icons.Filled.Settings, "Configuración") }
-        }
-    }
-    listOf("SQL", "Python", "JavaScript").forEachIndexed { i, nombre ->
-        val parte = if (i == 0) aprobados / guia.sumOf { it.niveles.size + 2 }.toFloat() else 0f
-        val avance by animateFloatAsState(parte, tween(900, easing = FastOutSlowInEasing), label = "curso")
-        Relieve(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), i == 0, abrir) {
-            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(nombre, style = MaterialTheme.typography.titleLarge, color = if (i == 0) Color.White else Color.Gray)
-                Text(if (i == 0) "${(parte * 100).toInt()}% completado" else "0% (próximamente)", color = if (i == 0) Color(0xFFC5D2EE) else Color.Gray)
-                LinearProgressIndicator(progress = { avance }, modifier = Modifier.fillMaxWidth().height(8.dp),
-                    color = Color(0xFF8FB0FF), trackColor = Color(0x40000000))
-            }
-        }
-    }
-}
-
-@Composable
-fun Mapa(p: SharedPreferences, abrir: (Int) -> Unit) {
-    Text("Etapas", style = MaterialTheme.typography.headlineMedium)
-    guia.forEachIndexed { i, e ->
-        val libre = i == 0 || p.getInt("e${i - 1}", 0) > guia[i - 1].niveles.size + 1
-        Boton("${i + 1}. ${e.titulo}", libre) { abrir(i) }
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Ruta(aprobados: Int, abrir: (Int) -> Unit) {
@@ -253,10 +216,12 @@ fun Ruta(aprobados: Int, abrir: (Int) -> Unit) {
                         .then(if (i == marca) Modifier.bringIntoViewRequester(actual) else Modifier),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Box(Modifier.aparecer(total - 1 - i).latir(i == aprobados)) {
                     Bloque3D(activo, { abrir(i) }) {
                         if (i == total - 1 && i >= aprobados) Icon(Icons.Filled.Star, "Examen", Modifier.size(34.dp), if (activo) Color.White else Color.Gray)
                         else if (i < aprobados) Icon(Icons.Filled.Check, "Aprobado", Modifier.size(34.dp), Color.White)
                         else if (activo) Icon(Icons.Filled.PlayArrow, "Empezar", Modifier.size(40.dp), Color.White)
+                    }
                     }
                     Text(nombresNivel[i], Modifier.padding(top = 5.dp).background(fondo).padding(horizontal = 4.dp),
                         fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.Center,

@@ -5,30 +5,33 @@ import androidx.compose.runtime.mutableIntStateOf
 import org.json.JSONArray
 import org.json.JSONObject
 
-class Pregunta(val titulo: String, val texto: String, val opciones: List<String>, val respuesta: String,
-    val explicacion: String, val simple: String)
-class Etapa(val titulo: String, val sql: String, val columnas: List<String>, val filas: List<List<String>>,
-    val niveles: List<Pregunta>, val examen: List<Pregunta>,
-    val intro: String, val explica: String)
+class Actividad(val texto: String, val codigo: String, val opciones: List<String>, val respuesta: String,
+    val huecos: List<List<String>>, val fichas: List<String>, val columnas: List<String>,
+    val filas: List<List<String>>, val explicacion: String)
+class Nivel(val titulo: String, val intro: String, val sql: String, val nota: String, val simple: String,
+    val columnas: List<String>, val filas: List<List<String>>, val actividades: List<Actividad>)
+class Etapa(val titulo: String, val niveles: List<Nivel>)
 
 var guia: List<Etapa> = emptyList()
 val etapaActual = mutableIntStateOf(0)
-val etapas get() = guia.map { it.titulo }
-val nombresNivel get() =
-    listOf("Introducción y ejemplo") + guia[etapaActual.intValue].niveles.map { it.titulo } + "Evaluación del capítulo"
+val nombresNivel get() = guia[etapaActual.intValue].niveles.map { it.titulo } + "Evaluación del capítulo"
 
-private fun JSONArray.textos() = List(length()) { getString(it) }
-private fun JSONArray.preguntas() = List(length()) { getJSONObject(it) }.map { p: JSONObject ->
-    Pregunta(p.getString("t"), p.getString("q"), p.getJSONArray("o").textos(), p.getString("a"),
-        p.optString("ok"), p.optString("s"))
-}
+private fun JSONArray?.textos() = if (this == null) emptyList() else List(length()) { getString(it) }
+private fun JSONArray?.tabla() = if (this == null) emptyList() else List(length()) { getJSONArray(it).textos() }
+private fun <T> JSONArray.objetos(f: (JSONObject) -> T) = List(length()) { f(getJSONObject(it)) }
 
 fun cargar(c: Context) {
     val datos = JSONArray(c.assets.open("guia.json").bufferedReader().use { it.readText() })
-    guia = List(datos.length()) { datos.getJSONObject(it) }.map { e ->
-        val filas = e.getJSONArray("rows")
-        Etapa(e.getString("t"), e.getString("sql"), e.getJSONArray("cols").textos(),
-            List(filas.length()) { filas.getJSONArray(it).textos() },
-            e.getJSONArray("n").preguntas(), e.getJSONArray("x").preguntas(), e.getString("intro"), e.getString("explica"))
+    guia = datos.objetos { e ->
+        Etapa(e.getString("t"), e.getJSONArray("n").objetos { n ->
+            Nivel(n.getString("t"), n.getString("intro"), n.getString("sql"), n.getString("nota"), n.getString("simple"),
+                n.getJSONArray("cols").textos(), n.getJSONArray("rows").tabla(),
+                n.getJSONArray("a").objetos { a ->
+                    val h = a.optJSONArray("h")
+                    Actividad(a.getString("q"), a.optString("c"), a.optJSONArray("o").textos(), a.optString("a"),
+                        h.tabla(), a.optJSONArray("f").textos(), a.optJSONArray("oc").textos(),
+                        a.optJSONArray("or").tabla(), a.optString("ok"))
+                })
+        })
     }
 }

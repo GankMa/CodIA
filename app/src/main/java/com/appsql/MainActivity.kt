@@ -199,7 +199,7 @@ fun Lenguajes(aprobados: Int, racha: Int, ajustes: () -> Unit, abrir: () -> Unit
         }
     }
     listOf("SQL", "Python", "JavaScript").forEachIndexed { i, nombre ->
-        val parte = if (i == 0) aprobados / guia.sumOf { it.niveles.size + 1 }.toFloat() else 0f
+        val parte = if (i == 0) aprobados / guia.sumOf { it.niveles.size + 2 }.toFloat() else 0f
         val avance by animateFloatAsState(parte, tween(900, easing = FastOutSlowInEasing), label = "curso")
         Relieve(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), i == 0, abrir) {
             Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,7 +216,7 @@ fun Lenguajes(aprobados: Int, racha: Int, ajustes: () -> Unit, abrir: () -> Unit
 fun Mapa(p: SharedPreferences, abrir: (Int) -> Unit) {
     Text("Etapas", style = MaterialTheme.typography.headlineMedium)
     guia.forEachIndexed { i, e ->
-        val libre = i == 0 || p.getInt("e${i - 1}", 0) > guia[i - 1].niveles.size
+        val libre = i == 0 || p.getInt("e${i - 1}", 0) > guia[i - 1].niveles.size + 1
         Boton("${i + 1}. ${e.titulo}", libre) { abrir(i) }
     }
 }

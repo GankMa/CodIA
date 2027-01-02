@@ -37,11 +37,27 @@ private fun Barra(titulo: String) {
         fontSize = 13.sp, fontWeight = FontWeight.Bold)
 }
 
+@Composable
+private fun Tabla(etapa: Etapa) {
+    val linea = Color(0xFF3050A6).copy(alpha = 0.5f)
+    Column(Modifier.horizontalScroll(rememberScrollState())) {
+        (listOf(etapa.columnas) + etapa.filas).forEachIndexed { i, fila ->
+            Row(Modifier.height(IntrinsicSize.Min)) {
+                fila.forEach {
+                    Text(it, Modifier.width(140.dp).fillMaxHeight().border(0.5.dp, linea).padding(horizontal = 14.dp, vertical = 10.dp),
+                        fontSize = if (i == 0) 13.sp else 16.sp, fontWeight = if (i == 0) FontWeight.Bold else null)
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Practica(nivel: Int, salir: () -> Unit, aprobar: () -> Unit) {
     val etapa = guia[etapaActual.intValue]
-    val examen = nivel == etapa.niveles.size
+    val lectura = nivel == 0
+    val examen = nivel == etapa.niveles.size + 1
     val ctx = LocalContext.current
     val volumen = remember { ctx.getSharedPreferences("progreso", 0).getInt("volumen", 70) }
     val tono = remember { ToneGenerator(AudioManager.STREAM_MUSIC, volumen) }
@@ -49,18 +65,48 @@ fun Practica(nivel: Int, salir: () -> Unit, aprobar: () -> Unit) {
 
     var ronda by remember { mutableIntStateOf(0) }
     val lista = remember(ronda) {
-        if (examen) etapa.examen.shuffled()
-        else listOf(etapa.niveles[nivel]) + etapa.niveles.take(nivel).shuffled().take(3)
+        if (examen) etapa.examen
+        else if (lectura) emptyList() else listOf(etapa.niveles[nivel - 1])
     }
+    var leido by remember { mutableStateOf(examen) }
     var indice by remember(ronda) { mutableIntStateOf(0) }
     var aciertos by remember(ronda) { mutableIntStateOf(0) }
-    val avance by animateFloatAsState(indice / lista.size.toFloat(), spring(Spring.DampingRatioMediumBouncy), label = "avance")
+    val avance by animateFloatAsState(indice / maxOf(1, lista.size).toFloat(), spring(Spring.DampingRatioMediumBouncy), label = "avance")
 
     Row(Modifier.fillMaxWidth().background(banda()).padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(salir) { Icon(Icons.Filled.Close, "Salir") }
         LinearProgressIndicator(progress = { avance.coerceIn(0f, 1f) }, modifier = Modifier.weight(1f).height(10.dp).padding(end = 0.dp),
             color = Color(0xFF3050A6), gapSize = 0.dp, drawStopIndicator = {})
         Spacer(Modifier.width(16.dp))
+    }
+
+    if (!leido) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (lectura) {
+                Text("Introducción y ejemplo", style = MaterialTheme.typography.headlineSmall)
+                Text(etapa.titulo, fontWeight = FontWeight.Bold)
+                Text(etapa.intro, fontSize = 17.sp, lineHeight = 27.sp)
+            } else {
+                val l = etapa.niveles[nivel - 1]
+                Text(l.titulo, style = MaterialTheme.typography.headlineSmall)
+                Text(l.explicacion, fontSize = 17.sp, lineHeight = 27.sp)
+                Text("En palabras simples", fontWeight = FontWeight.Bold)
+                Text(l.simple, fontSize = 17.sp, lineHeight = 27.sp)
+            }
+        }
+        if (lectura) {
+            Barra("Tabla de ejemplo")
+            Tabla(etapa)
+            Barra("script.sql")
+            Text(etapa.sql, Modifier.padding(20.dp), fontFamily = FontFamily.Monospace, fontSize = 14.sp)
+            Text(etapa.explica, Modifier.padding(horizontal = 20.dp), fontSize = 17.sp, lineHeight = 27.sp)
+        }
+        Column(Modifier.padding(20.dp)) {
+            Boton(if (lectura) "Continuar" else "Hacer el ejercicio") {
+                if (lectura) { aprobar(); salir() } else leido = true
+            }
+        }
+        return
     }
 
     AnimatedContent(ronda to indice, label = "pregunta", transitionSpec = {
@@ -95,16 +141,7 @@ fun Practica(nivel: Int, salir: () -> Unit, aprobar: () -> Unit) {
                 }
                 if (!examen) {
                     Barra("Tabla de ejemplo")
-                    Column(Modifier.horizontalScroll(rememberScrollState())) {
-                        (listOf(etapa.columnas) + etapa.filas).forEachIndexed { i, fila ->
-                            Row(Modifier.height(IntrinsicSize.Min)) {
-                                fila.forEach {
-                                    Text(it, Modifier.width(140.dp).fillMaxHeight().border(0.5.dp, linea).padding(horizontal = 14.dp, vertical = 10.dp),
-                                        fontSize = if (i == 0) 13.sp else 16.sp, fontWeight = if (i == 0) FontWeight.Bold else null)
-                                }
-                            }
-                        }
-                    }
+                    Tabla(etapa)
                 }
                 Barra("script.sql")
                 Column(Modifier.fillMaxWidth().background(if (esClaro()) Color(0xFFF5F6FA) else Color(0xFF151821))

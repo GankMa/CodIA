@@ -8,12 +8,14 @@ import org.json.JSONObject
 class Pregunta(val titulo: String, val texto: String, val opciones: List<String>, val respuesta: String,
     val explicacion: String, val simple: String)
 class Etapa(val titulo: String, val sql: String, val columnas: List<String>, val filas: List<List<String>>,
-    val niveles: List<Pregunta>, val examen: List<Pregunta>)
+    val niveles: List<Pregunta>, val examen: List<Pregunta>,
+    val intro: String, val explica: String)
 
 var guia: List<Etapa> = emptyList()
 val etapaActual = mutableIntStateOf(0)
 val etapas get() = guia.map { it.titulo }
-val nombresNivel get() = guia[etapaActual.intValue].niveles.map { it.titulo } + "Examen"
+val nombresNivel get() =
+    listOf("Introducción y ejemplo") + guia[etapaActual.intValue].niveles.map { it.titulo } + "Evaluación del capítulo"
 
 private fun JSONArray.textos() = List(length()) { getString(it) }
 private fun JSONArray.preguntas() = List(length()) { getJSONObject(it) }.map { p: JSONObject ->
@@ -27,6 +29,6 @@ fun cargar(c: Context) {
         val filas = e.getJSONArray("rows")
         Etapa(e.getString("t"), e.getString("sql"), e.getJSONArray("cols").textos(),
             List(filas.length()) { filas.getJSONArray(it).textos() },
-            e.getJSONArray("n").preguntas(), e.getJSONArray("x").preguntas())
+            e.getJSONArray("n").preguntas(), e.getJSONArray("x").preguntas(), e.getString("intro"), e.getString("explica"))
     }
 }

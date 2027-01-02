@@ -221,6 +221,7 @@ fun Mapa(p: SharedPreferences, abrir: (Int) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Ruta(aprobados: Int, abrir: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
